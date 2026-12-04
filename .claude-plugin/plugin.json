@@ -1,0 +1,9 @@
+{
+  "name": "gmail-multi",
+  "version": "0.1.0",
+  "description": "Search, read, draft and triage across several Gmail inboxes from Claude.",
+  "author": { "name": "termvato" },
+  "repository": "https://github.com/termvato/gmail-multi-mcp",
+  "license": "MIT",
+  "keywords": ["gmail", "email", "mcp", "inbox"]
+}

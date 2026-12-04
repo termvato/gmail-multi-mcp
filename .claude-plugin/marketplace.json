@@ -1,0 +1,14 @@
+{
+  "name": "gmail-multi-mcp",
+  "description": "Multi-account Gmail tools for Claude",
+  "owner": {
+    "name": "termvato"
+  },
+  "plugins": [
+    {
+      "name": "gmail-multi",
+      "source": "./",
+      "description": "Search, read, draft and triage across several Gmail inboxes from Claude."
+    }
+  ]
+}

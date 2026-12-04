@@ -71,7 +71,12 @@ def resolve(account: str) -> list[Account]:
     """Turn 'all', an email or an alias into a list of accounts."""
     accounts = load_accounts()
     if not accounts:
-        raise ValueError("No Gmail accounts are set up. Run: gmail-multi-mcp add --alias <name>")
+        if not CLIENT_SECRET.exists():
+            raise ValueError(SETUP_HINT)
+        raise ValueError(
+            "No Gmail accounts are connected yet. Use the connect_account tool "
+            "(it opens a Google sign-in in the browser), or run: gmail-multi-mcp add --alias <name>"
+        )
     key = (account or "all").strip().lower()
     if key in ("all", "*", ""):
         return accounts
@@ -101,18 +106,93 @@ def _lock_for(email: str) -> threading.Lock:
         return _locks.setdefault(email, threading.Lock())
 
 
+class ReconnectNeeded(ValueError):
+    """The stored login no longer works; the user has to sign in again."""
+
+
+def _reconnect_msg(acct: Account, why: str) -> str:
+    alias = f" --alias {acct.alias}" if acct.alias else ""
+    return (
+        f"The Gmail login for {acct.email} {why}. Reconnect it with the connect_account tool "
+        f"(account '{acct.alias or acct.email}'), or in a terminal: gmail-multi-mcp add{alias} "
+        f"--email {acct.email}. If the Google app is in Testing mode, logins expire after 7 days."
+    )
+
+
 def credentials_for(acct: Account) -> Credentials:
+    from google.auth.exceptions import RefreshError
+
     with _lock_for(acct.email):
         if not acct.token_path.exists():
-            raise ValueError(f"No token for {acct.email}. Run: gmail-multi-mcp add")
+            raise ReconnectNeeded(_reconnect_msg(acct, "is missing"))
         creds = Credentials.from_authorized_user_file(str(acct.token_path))
         if not creds.valid:
-            if creds.expired and creds.refresh_token:
+            if not creds.refresh_token:
+                raise ReconnectNeeded(_reconnect_msg(acct, "is no longer valid"))
+            try:
                 creds.refresh(Request())
-                write_token(acct, creds)
-            else:
-                raise ValueError(f"Token for {acct.email} is invalid. Re-run: gmail-multi-mcp add")
+            except RefreshError as e:
+                raise ReconnectNeeded(_reconnect_msg(acct, f"has expired or was revoked ({e})")) from e
+            write_token(acct, creds)
         return creds
+
+
+SETUP_HINT = (
+    f"No Google OAuth client found at {CLIENT_SECRET}. Each user needs their own (free, ~5 minutes): "
+    "run `gmail-multi-mcp setup` in a terminal, which opens the right Google Cloud pages and "
+    "installs the downloaded JSON. Details: https://github.com/termvato/gmail-multi-mcp#setup"
+)
+
+
+def install_client_secret(src: Path) -> None:
+    """Validate a downloaded OAuth client JSON and copy it into place (chmod 600)."""
+    data = json.loads(Path(src).expanduser().read_text())
+    if "installed" not in data:
+        kind = next(iter(data), "unknown")
+        raise ValueError(
+            f"That file is a '{kind}' client. Create the OAuth client with type 'Desktop app'."
+        )
+    for key in ("client_id", "client_secret"):
+        if not data["installed"].get(key):
+            raise ValueError(f"The client file has no {key}.")
+    _ensure_dirs()
+    CLIENT_SECRET.write_text(json.dumps(data, indent=2))
+    os.chmod(CLIENT_SECRET, 0o600)
+
+
+def add_account(alias: str | None = None, email_hint: str | None = None, quiet: bool = False,
+                timeout_seconds: int | None = None) -> Account:
+    """Run the browser sign-in, store the token and register the account."""
+    from google_auth_oauthlib.flow import InstalledAppFlow
+
+    if not CLIENT_SECRET.exists():
+        raise ValueError(SETUP_HINT)
+    accounts = load_accounts()
+    flow = InstalledAppFlow.from_client_secrets_file(str(CLIENT_SECRET), SCOPES)
+    extra = {"login_hint": email_hint} if email_hint else {}
+    creds = flow.run_local_server(
+        port=0,
+        prompt="consent select_account",
+        open_browser=True,
+        # Never print to stdout when running inside the MCP server: it would corrupt the protocol.
+        authorization_prompt_message=None if quiet else "If no browser opened, visit:\n{url}",
+        success_message="Gmail connected. You can close this tab and go back to Claude.",
+        timeout_seconds=timeout_seconds,
+        **extra,
+    )
+    email = (
+        build("gmail", "v1", credentials=creds, cache_discovery=False)
+        .users().getProfile(userId="me").execute()["emailAddress"]
+    )
+    others = [a for a in accounts if a.email.lower() != email.lower()]
+    previous = next((a for a in accounts if a.email.lower() == email.lower()), None)
+    alias = alias or (previous.alias if previous else None)
+    if alias and any(a.alias and a.alias.lower() == alias.lower() for a in others):
+        raise ValueError(f"Alias '{alias}' is already used by another account.")
+    acct = Account(email, alias)
+    write_token(acct, creds)
+    save_accounts(others + [acct])
+    return acct
 
 
 def write_token(acct: Account, creds: Credentials) -> None:

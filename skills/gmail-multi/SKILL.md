@@ -15,11 +15,12 @@ The `gmail-multi` MCP tools cover every connected account. Each takes `account`:
 - Prefer `create_draft` over `send_email`. Show the exact text and get a yes before sending, trashing or changing labels.
 
 ## Setup and expired logins
-- `list_accounts` says `setup_needed`: the user has no Google OAuth client yet. Tell them to run
-  `uvx --from git+https://github.com/termvato/gmail-multi-mcp gmail-multi-mcp setup` in a terminal.
-  It walks them through Google Cloud (about 5 minutes) and connects their first account.
+- `list_accounts` says `setup_needed`, or the user asks to set up Gmail: call `setup_guide` and follow
+  its steps. With a browser tool you do the Google Cloud setup for them; they only sign in and tick
+  the agreement box. Without one, give them the manual `gmail-multi-mcp setup` command it lists.
 - No accounts, or a tool says a login expired: call `connect_account` (with the account's alias as
   `alias` and its address as `email_hint` when reconnecting). It opens a Google sign-in in their
-  browser; tell them to pick the account, click Continue past the "unverified app" notice, and allow.
+  default browser; tell them to pick the account, click Continue past the "unverified app" notice,
+  and allow access.
 - "Access blocked ... has not completed the Google verification process": that address isn't a test
-  user. They add it in Google Cloud Console > Google Auth Platform > Audience > Add users, then retry.
+  user. Add it at console.cloud.google.com/auth/audience (Test users > Add users), then retry.

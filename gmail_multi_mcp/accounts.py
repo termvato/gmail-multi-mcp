@@ -138,10 +138,33 @@ def credentials_for(acct: Account) -> Credentials:
 
 
 SETUP_HINT = (
-    f"No Google OAuth client found at {CLIENT_SECRET}. Each user needs their own (free, ~5 minutes): "
-    "run `gmail-multi-mcp setup` in a terminal, which opens the right Google Cloud pages and "
-    "installs the downloaded JSON. Details: https://github.com/termvato/gmail-multi-mcp#setup"
+    f"Gmail isn't set up yet: no Google OAuth client at {CLIENT_SECRET}. Each user needs their own "
+    "(free, about 5 minutes). Claude: call the setup_guide tool and follow it to do the setup in a "
+    "browser for the user. Without a browser, the user runs `gmail-multi-mcp setup` in a terminal. "
+    "Details: https://github.com/termvato/gmail-multi-mcp#setup"
 )
+
+
+def save_client(client_id: str, client_secret: str, project_id: str | None = None) -> None:
+    """Write a Desktop-app OAuth client from its id and secret (the browser setup path)."""
+    client_id, client_secret = client_id.strip(), client_secret.strip()
+    if not client_id.endswith(".apps.googleusercontent.com"):
+        raise ValueError("client_id should end with .apps.googleusercontent.com")
+    if not client_secret or " " in client_secret:
+        raise ValueError("client_secret looks wrong (it usually starts with GOCSPX-)")
+    installed = {
+        "client_id": client_id,
+        "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+        "token_uri": "https://oauth2.googleapis.com/token",
+        "auth_provider_x509_cert_url": "https://www.googleapis.com/oauth2/v1/certs",
+        "client_secret": client_secret,
+        "redirect_uris": ["http://localhost"],
+    }
+    if project_id:
+        installed["project_id"] = project_id.strip()
+    _ensure_dirs()
+    CLIENT_SECRET.write_text(json.dumps({"installed": installed}, indent=2))
+    os.chmod(CLIENT_SECRET, 0o600)
 
 
 def install_client_secret(src: Path) -> None:

@@ -50,3 +50,18 @@ def test_missing_token_asks_to_reconnect(home):
     acct = Account("a@x.com", "work")
     with pytest.raises(accounts.ReconnectNeeded, match="connect_account"):
         accounts.credentials_for(acct)
+
+
+def test_save_client_writes_desktop_client(home):
+    accounts.save_client(" 123-abc.apps.googleusercontent.com ", "GOCSPX-xyz", "proj-1")
+    data = __import__("json").loads(accounts.CLIENT_SECRET.read_text())["installed"]
+    assert data["client_id"] == "123-abc.apps.googleusercontent.com"
+    assert data["client_secret"] == "GOCSPX-xyz" and data["project_id"] == "proj-1"
+    assert stat.S_IMODE(accounts.CLIENT_SECRET.stat().st_mode) == 0o600
+
+
+def test_save_client_rejects_bad_values(home):
+    with pytest.raises(ValueError, match="googleusercontent"):
+        accounts.save_client("nope", "GOCSPX-xyz")
+    with pytest.raises(ValueError, match="client_secret"):
+        accounts.save_client("1.apps.googleusercontent.com", "")

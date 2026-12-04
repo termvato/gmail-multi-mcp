@@ -14,42 +14,21 @@ straight from Google to your machine and Claude, with no third-party server in b
 ## Setup
 
 You need [uv](https://docs.astral.sh/uv/) (`brew install uv`, or
-`curl -LsSf https://astral.sh/uv/install.sh | sh`). The setup takes about 5 minutes.
+`curl -LsSf https://astral.sh/uv/install.sh | sh`).
 
-### 1. Run the setup wizard
+### 1. Add it to Claude
 
-```bash
-uvx --from git+https://github.com/termvato/gmail-multi-mcp gmail-multi-mcp setup
-```
-
-Google only lets an app read Gmail through an OAuth client that someone owns. Here that's you: the
-wizard opens the five Google Cloud pages in turn and tells you what to click on each:
-
-1. Create a project
-2. Enable the Gmail API
-3. Set up the consent screen (Audience: External)
-4. Add every Gmail address you'll connect as a test user
-5. Create an OAuth client of type Desktop app and download its JSON
-
-It then finds the JSON in your Downloads folder, installs it, and offers to connect your first
-accounts. Each one opens a Google sign-in in your browser. Google warns that the app "hasn't been
-verified": that's expected, since you made the app. Click **Continue**.
-
-Already have a client JSON? Install it directly with `gmail-multi-mcp setup --client-json <file>`.
-
-### 2. Add it to Claude
-
-**Claude Code** (works in every project):
-
-```bash
-claude mcp add gmail-multi -s user -- uvx --from git+https://github.com/termvato/gmail-multi-mcp gmail-multi-mcp
-```
-
-**Claude Code plugin.** This also installs a skill that teaches Claude the multi-account habits:
+**Claude Code plugin** (recommended: adds the `/gmail-multi:setup` command and a skill):
 
 ```
 /plugin marketplace add termvato/gmail-multi-mcp
 /plugin install gmail-multi@gmail-multi-mcp
+```
+
+**Claude Code, without the plugin:**
+
+```bash
+claude mcp add gmail-multi -s user -- uvx --from git+https://github.com/termvato/gmail-multi-mcp gmail-multi-mcp
 ```
 
 <a id="claude-desktop"></a>**Claude Desktop.** Open Settings → Developer → Edit Config and add the
@@ -66,7 +45,36 @@ following (`which uvx` gives the full path):
 }
 ```
 
-Restart Claude and ask *"list my Gmail accounts"* to check it's working.
+Restart Claude after adding it.
+
+### 2. Let Claude do the Google setup (recommended)
+
+Google only lets an app read Gmail through an OAuth client that someone owns, and for this tool that's
+you. Making one is free, and Claude can do all of it if it has a browser tool (Claude in Chrome,
+the Claude desktop app's browser, or computer use). Run `/gmail-multi:setup` with the plugin, or just say:
+
+> Set up my Gmail
+
+Claude asks which addresses to connect, then works through Google Cloud Console for you: it creates
+a project, enables the Gmail API, sets up the consent screen, adds your addresses and creates the OAuth
+client. You only do three things:
+
+1. Sign in to Google when the console asks.
+2. Tick the "I agree to the Google API Services User Data Policy" box.
+3. For each account, pick it on the Google sign-in page, click **Continue** on the "Google hasn't
+   verified this app" notice (it's your own app), and allow access.
+
+### 2b. Manual setup (no browser tool)
+
+```bash
+uvx --from git+https://github.com/termvato/gmail-multi-mcp gmail-multi-mcp setup
+```
+
+The wizard opens each of the five Google Cloud pages in turn, says what to click, picks up the
+downloaded JSON from your Downloads folder, and connects your accounts. Already have a client JSON?
+Install it directly with `gmail-multi-mcp setup --client-json <file>`.
+
+Either way, check it worked by asking Claude to *"list my Gmail accounts"*.
 
 ## Adding accounts later
 
@@ -88,6 +96,7 @@ Every tool takes `account`: an address, an alias like `work`, a comma list (`wor
 | Tool | What it does |
 |---|---|
 | `list_accounts` | Connected accounts, aliases, unread counts |
+| `setup_guide` / `save_oauth_client` | First-time setup: the browser steps Claude follows, and saving the client it creates |
 | `connect_account` | Opens a Google sign-in to add or reconnect an account |
 | `search_emails` | [Gmail search syntax](https://support.google.com/mail/answer/7190) across accounts |
 | `unified_inbox` | Latest inbox mail across accounts, optionally unread only |
